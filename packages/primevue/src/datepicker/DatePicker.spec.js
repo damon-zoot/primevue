@@ -1,6 +1,61 @@
 import { mount } from '@vue/test-utils';
 import PrimeVue from 'primevue/config';
+import { nextTick, reactive } from 'vue';
 import DatePicker from './DatePicker.vue';
+
+const createFormContext = (initialValues = {}) => {
+    const fieldStates = reactive({});
+
+    const getFieldState = (name) => {
+        if (!fieldStates[name]) {
+            fieldStates[name] = reactive({ value: initialValues[name] });
+        }
+
+        return fieldStates[name];
+    };
+
+    return {
+        initialValues,
+        register(name) {
+            getFieldState(name);
+
+            return {
+                name,
+                onBlur: vi.fn(),
+                onChange: ({ value }) => {
+                    getFieldState(name).value = value;
+                }
+            };
+        },
+        getFieldState,
+        setFieldValue(name, value) {
+            getFieldState(name).value = value;
+        }
+    };
+};
+
+const mountWithFormContext = (initialValue) => {
+    const formContext = createFormContext({ date: initialValue });
+
+    return {
+        formContext,
+        wrapper: mount(DatePicker, {
+            global: {
+                plugins: [PrimeVue],
+                provide: {
+                    $pcForm: formContext
+                },
+                stubs: {
+                    teleport: true
+                }
+            },
+            props: {
+                name: 'date',
+                showTime: true
+            }
+        })
+    };
+};
 
 describe('DatePicker.vue', () => {
     let wrapper;
@@ -120,5 +175,33 @@ describe('DatePicker.vue', () => {
         await wrapper.setProps({ modelValue: dateTwo });
 
         expect(wrapper.find('.p-datepicker-decade').text()).toBe('1980 - 1989');
+    });
+
+    it('should sync state from form initial values (fix: #7806)', async () => {
+        const initialDate = new Date(1988, 9, 10, 14, 30);
+        const { wrapper } = mountWithFormContext(initialDate);
+        const input = wrapper.find('.p-datepicker-input');
+
+        expect(input.element.value).toContain('1988');
+        expect(wrapper.vm.currentYear).toBe(1988);
+
+        await input.trigger('focus');
+
+        expect(wrapper.find('.p-datepicker .p-datepicker-select-year').text()).toBe('1988');
+    });
+
+    it('should sync state when form values change programmatically (fix: #7806)', async () => {
+        const { wrapper, formContext } = mountWithFormContext(new Date(1988, 9, 10, 14, 30));
+        const input = wrapper.find('.p-datepicker-input');
+
+        formContext.setFieldValue('date', new Date(1991, 2, 5, 8, 15));
+        await nextTick();
+
+        expect(input.element.value).toContain('1991');
+        expect(wrapper.vm.currentYear).toBe(1991);
+
+        await input.trigger('focus');
+
+        expect(wrapper.find('.p-datepicker .p-datepicker-select-year').text()).toBe('1991');
     });
 });

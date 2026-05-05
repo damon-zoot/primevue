@@ -625,7 +625,7 @@ export default {
         };
     },
     watch: {
-        modelValue: {
+        d_value: {
             immediate: true,
             handler(newValue) {
                 this.rawValue = typeof newValue === 'string' ? this.safeParse(newValue) : newValue;
